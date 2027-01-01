@@ -20,7 +20,7 @@ Play it: https://themattulbrich.github.io/bid-game/
 
 ## Watching along
 
-Tap Share during a game to show a QR code. Other phones that scan it get a live, read-only view. Updates travel through [ntfy.sh](https://ntfy.sh), encrypted with a key that exists only in the link. A link stops working after 12 quiet hours or when you tap Stop sharing. To use your own ntfy server, change `RELAY` in `index.html`.
+Tap Share during a game to show a QR code. Other phones that scan it get a live, read-only view. Updates travel through a small relay (`relay/bidgame_relay.py`), encrypted with a key that exists only in the link, so the relay can't read them. A link stops working after 12 quiet hours or when you tap Stop sharing. To run your own relay, start that script behind HTTPS with `ORIGINS` set to your site, and change `RELAY` in `index.html`.
 
 ## What is stored
 

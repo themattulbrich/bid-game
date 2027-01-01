@@ -124,8 +124,8 @@ select{height:46px;border:1.5px solid var(--ink);border-radius:8px;background:#f
 const DECK = 52, MAX_PLAYERS = 10;
 // Where anonymous usage counts are sent. Empty = kept on this device only.
 const ANALYTICS_URL = '';
-// Relay for the watch-along view. Any ntfy server works. Games are encrypted before they are sent.
-const RELAY = new URLSearchParams(location.search).get('relay')?.match(/^http:\/\/localhost:\d+$/)?.[0] || '';                     // empty = sharing is off
+// Relay for the watch-along view (see relay/). Games are encrypted before they are sent.
+const RELAY = new URLSearchParams(location.search).get('relay')?.match(/^http:\/\/localhost:\d+\/bidgame$/)?.[0] || 'https://bidgame.mattulbri.ch/bidgame'; // empty = sharing is off
 
 /* ---------- storage ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
@@ -422,7 +422,7 @@ async function post(ch, body) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), text = new TextEncoder().encode(JSON.stringify([Date.now(), body]));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(ch.key), text)), all = new Uint8Array(12 + ct.length);
   all.set(iv); all.set(ct, 12);
-  const r = await fetch(`${RELAY}/${ch.id}?firebase=no`, { method: 'POST', body: b64(all) });
+  const r = await fetch(`${RELAY}/${ch.id}`, { method: 'POST', body: b64(all) });
   if (!r.ok) throw Error(r.status);
 }
 const GAP = 2500, LAPSE = 12 * 3600e3;                          // group quick taps together; links lapse after 12 quiet hours
@@ -468,7 +468,7 @@ async function receive(raw) {
   } catch {}
 }
 function listen() {
-  es?.close(); es = new EventSource(`${RELAY}/${encodeURIComponent(location.hash.slice(3).split('.')[0])}/sse?since=latest`);
+  es?.close(); es = new EventSource(`${RELAY}/${encodeURIComponent(location.hash.slice(3).split('.')[0])}/sse`);
   const net = v => { if (online !== v) { online = v; draw() } };
   es.onopen = () => net(true); es.onmessage = e => receive(e.data);
   es.onerror = () => { net(false); if (es.readyState === 2) setTimeout(() => { if (es.readyState === 2) listen() }, 8000) };
@@ -525,7 +525,7 @@ else {
   share = load('bidgame-share', null);
   if (share && Date.now() - share.at > LAPSE) { share = null; store('bidgame-share', null) }
   send();
-  addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); timer = 0; send() } });
+  addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); timer = 0; sent = ''; send() } });
   addEventListener('online', () => { clearTimeout(timer); timer = 0; send(0) });
 }
 draw(); if (!watching) awake();
