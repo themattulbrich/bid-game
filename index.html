@@ -434,12 +434,12 @@ function send(delay) {
     if (!ch || body === sent) return;
     busy = true; lastAt = Date.now();
     try { await post(ch, body); if (share === ch) { sent = body; trouble = false; share.at = Date.now(); store('bidgame-share', share) } }
-    catch { trouble = true }
+    catch (e) { trouble = e.message || 'unknown' }
     busy = false; netNote();
     if (share && (trouble || packed() !== sent)) send(trouble ? 15000 : 0);
   }, delay ?? Math.max(60, lastAt + GAP - Date.now()));
 }
-const netNote = () => { const n = $('#sharenote'); if (n) { n.className = trouble ? 'warn' : ''; n.textContent = trouble ? 'Can’t reach the other phones right now. Retrying; you can keep scoring.' : 'Anyone who scans this can follow the bids and scores. They can’t change anything.' } };
+const netNote = () => { const n = $('#sharenote'); if (n) { n.className = trouble ? 'warn' : ''; n.textContent = trouble ? `Can’t reach the other phones right now. Retrying; you can keep scoring. (${trouble})` : 'Anyone who scans this can follow the bids and scores. They can’t change anything.' } };
 const shareLink = () => location.href.split('#')[0] + `#w=${share.id}.${share.key}`;
 function shareDialog() {
   if (!share) { share = { id: 'bidgame-' + rnd(12), key: rnd(16), at: Date.now() }; store('bidgame-share', share); sent = ''; track('share_started'); send(0); draw() }
