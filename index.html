@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Bid Game</title>
+<meta name="claude:search" content="The Bid Game, a scorekeeper for a trick-bidding card game played with a 52-card deck. Add players in seating order, pick the dealer on a round table, tap each bid, then enter tricks taken. Scores total automatically. Similar to scoring Oh Hell, Wizard or Spades.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#a81c2b">
+<style>
+@font-face{font-family:"Playfair Display";src:url(playfair.woff2) format("woff2");font-weight:400 900;font-display:swap}
+:root{--red:#a81c2b;--wine:#741019;--ink:#1b1214;--paper:#fff;--line:#e3d9da;--soft:#6b5a5d;--gold:#ffcf3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--red);color:var(--ink);font:500 17px/1.45 "Playfair Display",Georgia,serif;font-variant-numeric:lining-nums tabular-nums;overflow-x:clip;color-scheme:light;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit;font-variant-numeric:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+h1,h2,p{margin:0}h1,h2{line-height:1.1;font-weight:800;text-wrap:balance}
+#app{max-width:600px;margin:auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 16px;color:#fff}
+.bar h1{font-size:20px;flex:1}
+.bar button{background:none;border:0;min-height:44px;padding:0 10px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.panel{background:var(--paper);flex:1;padding:20px 16px 24px;border-radius:18px 18px 0 0;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:30px}.panel p{color:var(--soft)}
+.main{background:var(--ink);color:#fff;border:0;border-radius:10px;min-height:56px;padding:8px 20px;font-size:20px;font-weight:700;width:100%}
+.main:disabled{background:var(--line);color:var(--soft)}
+.plain{background:none;border:1.5px solid var(--ink);border-radius:10px;min-height:48px;padding:6px 16px}
+.row{display:flex;gap:10px;align-items:center}.row>.main{flex:1}
+.warn{background:var(--gold);color:var(--ink)!important;padding:10px 14px;border-radius:8px}
+.foot{margin-top:auto;display:flex;gap:10px}
+.foot .plain{min-width:96px;min-height:56px}
+/* setup */
+.hero{color:#fff;padding:26px 16px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hero h1{font-size:clamp(38px,11.5vw,54px);line-height:1;font-weight:900}
+.fan{position:relative;width:150px;height:120px;flex:none}
+.fan svg{position:absolute;left:46px;top:12px;width:62px;height:88px;transform-origin:50% 130%;filter:drop-shadow(0 2px 2px #0005)}
+.add{display:flex;gap:8px}
+.add input{flex:1;height:52px;border:1.5px solid var(--ink);border-radius:10px;padding:0 14px;font-size:19px;background:#fff}
+.add button{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:0 20px;font-weight:700}
+#list{list-style:none;margin:0;padding:0}
+#list li{display:flex;align-items:center;border-bottom:1px solid var(--line);background:#fff;height:54px}
+#list li.drag{position:relative;z-index:2;box-shadow:0 4px 14px #0004;border-radius:8px}
+#list button{background:none;border:0;width:44px;height:48px;flex:none;display:grid;place-items:center}
+#list button:disabled{opacity:.2}
+#list .grip{touch-action:none;cursor:grab;width:48px;grid-auto-flow:column;gap:6px;font-weight:800}
+#list input{flex:1;border:0;height:44px;background:none;font-size:19px;font-weight:600;text-overflow:ellipsis;padding:0 6px}
+#list svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* table */
+.felt{position:relative;height:330px;margin:0 8px 14px;color:#fff}
+.felt.big{height:400px}
+.top{position:absolute;inset:34px 42px;border-radius:50%;background:var(--wine);box-shadow:inset 0 0 0 5px var(--wine),inset 0 0 0 6.5px #ffffff66;display:grid;place-content:center;text-align:center;padding:0 46px;line-height:1.2}
+.top b{font-size:58px;line-height:1;font-weight:800;display:block}
+.seat{position:absolute;transform:translate(-50%,-50%);width:92px;min-height:50px;padding:5px 6px;border:0;border-radius:9px;background:#fff;color:var(--ink);line-height:1.15;text-align:center;box-shadow:0 2px 0 #0004}
+.seat span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:16px}
+.seat small{display:block;font-size:14px;color:var(--soft)}
+.big .seat{width:80px}
+.seat.on{background:var(--gold)}.seat.on small{color:var(--ink)}
+.seat:disabled{opacity:1}
+.chip{position:absolute;right:-7px;top:-9px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+/* picker */
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:9px}
+.pick button{height:72px;border:1.5px solid var(--ink);border-radius:8px;background:#fff;font-size:31px;font-weight:700;padding:0}
+.pick.many button{height:54px;font-size:25px}
+.pick button.bid{background:var(--gold)}
+.pick button.sel,.pick button:active:not(:disabled){background:var(--ink);color:#fff}
+.pick button:disabled{border-color:var(--line);color:#b9adaf}
+.who{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.who h2{font-size:36px;overflow-wrap:anywhere}.who p{flex:none}
+@keyframes turn{from{transform:translateX(26px);opacity:0}}
+.who h2.new{animation:turn .2s ease-out}
+/* tables */
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;font-size:14px;color:var(--soft);text-align:right;padding:6px 5px;vertical-align:bottom}
+td{text-align:right;padding:5px;border-top:1px solid var(--line);font-size:18px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:last-child{font-weight:800;font-size:21px}
+.name button{background:none;border:0;padding:0;min-height:44px;font-weight:700;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:#0005;overflow-wrap:anywhere}
+.hit{background:var(--gold);border-radius:5px;padding:1px 7px;font-weight:700}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sheet td:last-child{font:inherit;font-size:18px}.sheet th,.sheet td{min-width:64px;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+.sheet th:first-child,.sheet td:first-child{position:sticky;left:0;background:#fff;min-width:78px}
+.sheet td small{display:block;font-size:13px;color:var(--soft)}
+.sheet tfoot td{font-weight:800!important;font-size:21px!important;border-top:2px solid var(--ink)}
+.rank{list-style:none;margin:0;padding:0}
+.rank li{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid var(--line);padding:9px 0;font-size:21px}
+.rank b{flex:1;overflow-wrap:anywhere}.rank i{font-style:normal;color:var(--soft);width:1.2em}.rank strong{font-size:26px}
+.win{color:#fff;padding:30px 16px 34px;text-align:center}.win h2{font-size:46px;overflow-wrap:anywhere}.win p{font-size:20px;margin-top:8px}
+/* dialogs */
+dialog{border:0;border-radius:16px;padding:22px 18px;width:min(560px,calc(100vw - 24px));max-height:88vh;max-height:88dvh;overflow:auto;color:var(--ink);background:#fff}
+dialog::backdrop{background:#2b0509b8}
+dialog h2{font-size:28px;margin-bottom:12px}
+.stack{display:grid;gap:12px}
+.step{display:flex;justify-content:center;align-items:center;gap:22px}
+.step button{width:60px;height:60px;border-radius:50%;border:1.5px solid var(--ink);background:#fff;font-size:30px;line-height:1}
+.step button:disabled{opacity:.25}
+.step output{font-size:64px;font-weight:800;line-height:1;width:1.5em;text-align:center}
+.tog{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:48px;cursor:pointer}
+.tog input{appearance:none;-webkit-appearance:none;width:54px;height:32px;border-radius:16px;background:#8d7f81;position:relative;flex:none;margin:0;cursor:pointer}
+.tog input::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .15s}
+.tog input:checked{background:var(--ink)}.tog input:checked::after{left:25px}
+select{height:46px;border:1.5px solid var(--ink);border-radius:8px;background:#fff;padding:0 8px;font-size:18px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<div id="live" class="sr" aria-live="polite"></div>
+<script>
+{
+/* ---------- settings ---------- */
+const DECK = 52, MAX_PLAYERS = 10;
+// Where anonymous usage counts are sent. Empty = kept on this device only.
+const ANALYTICS_URL = '';
+
+/* ---------- storage ---------- */
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+const fresh = () => ({ phase: 'setup', players: [], hands: [], pos: 0, edit: null, auto: true, gid: '' });
+let S = Object.assign(fresh(), load('bidgame', {}));
+
+/* ---------- analytics: never includes player names ---------- */
+let counts = load('bidgame-counts', {}), queue = load('bidgame-queue', []);
+function track(event, info = {}) {
+  counts[event] = (counts[event] || 0) + 1;
+  store('bidgame-counts', counts);
+  if (!ANALYTICS_URL) return;
+  queue.push({ event, game: S.gid, auto: S.auto, players: S.players.length, hand: S.hands.length, at: Date.now(), ...info });
+  queue = queue.slice(-500); store('bidgame-queue', queue);
+}
+async function flush() {
+  if (!ANALYTICS_URL || !queue.length) return;
+  const n = queue.length, last = queue[n - 1];
+  try {
+    const r = await fetch(ANALYTICS_URL, { method: 'POST', body: JSON.stringify(queue), keepalive: true });
+    if (r.ok) { queue = queue.slice(queue.indexOf(last) + 1); store('bidgame-queue', queue); }
+  } catch {}
+}
+addEventListener('visibilitychange', () => { if (document.hidden) flush(); else awake() });
+
+/* ---------- rules ---------- */
+const N = () => S.players.length;
+const maxCards = () => Math.floor(DECK / N());
+const hand = () => S.hands[S.hands.length - 1];
+const seatAt = pos => (hand().dealer + 1 + pos) % N();          // pos 0 is left of the dealer; dealer is last
+const posOf = seat => (seat - hand().dealer - 1 + N() * 2) % N();
+const points = (bid, took) => took + (took === bid ? 10 : 0);
+const sum = a => a.reduce((t, v) => t + (v ?? 0), 0);
+const newHand = (dealer, cards) => ({ dealer, cards, bids: S.players.map(() => null), took: S.players.map(() => null), filled: null });
+const finished = () => S.hands.filter((h, i) => i < S.hands.length - 1 || ['result', 'final'].includes(S.phase));
+const totals = () => S.players.map((_, p) => finished().reduce((t, h) => t + points(h.bids[p], h.took[p]), 0));
+const refill = h => { if (h.filled != null) { h.took[h.filled] = null; h.took[h.filled] = Math.max(0, h.cards - sum(h.took)) } };
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const nm = p => esc(S.players[p]);
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const say = t => { $('#live').textContent = t };
+const app = $('#app'), dlg = $('#dlg');
+const suits = {
+  s: '<path d="M12 2C8 8 3 10 3 15a4.500 4.500 0 0 0 8 2.800L9.500 22h5L13 17.800A4.500 4.500 0 0 0 21 15c0-5-5-7-9-13z"/>',
+  h: '<path fill="#a81c2b" d="M12 21C4 15 2 11.500 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 3.500-2 7-10 13z"/>',
+  c: '<circle cx="12" cy="7" r="4.600"/><circle cx="6.800" cy="14" r="4.600"/><circle cx="17.200" cy="14" r="4.600"/><path d="M11 10h2v5l1.800 7H9.200L11 15z"/>',
+  d: '<path fill="#a81c2b" d="M12 1.500 20 12l-8 10.500L4 12z"/>'
+};
+const fan = Object.values(suits).map((p, i) => `<svg viewBox="0 0 62 88" style="transform:rotate(${i * 19 - 28}deg)"><rect width="62" height="88" rx="6" fill="#fff"/><g transform="translate(5 5) scale(.75)">${p}</g><g transform="translate(18 35) scale(1.100)">${p}</g></svg>`).join('');
+const save = () => store('bidgame', S);
+const go = (phase, more) => { Object.assign(S, { phase, edit: null }, more); save(); draw(); scrollTo(0, 0) };
+async function awake() { try { if (!['setup', 'final'].includes(S.phase)) await navigator.wakeLock.request('screen') } catch {} }
+
+/* ---------- views ---------- */
+const bar = () => `<header class="bar"><h1>The Bid Game</h1>${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
+
+function table(center, on, info, tappable) {
+  const n = N(), big = n > 7;
+  const seats = S.players.map((_, p) => {
+    const a = Math.PI / 2 + p * 2 * Math.PI / n;               // seats run clockwise from the bottom
+    const w = big ? 41 : 48, x = `calc(50% + (50% - ${w}px) * ${Math.cos(a).toFixed(4)})`, y = `calc(50% + (50% - 30px) * ${Math.sin(a).toFixed(4)})`;
+    const d = hand()?.dealer === p, t = info(p);
+    return `<button class="seat${on === p ? ' on' : ''}" style="left:${x};top:${y}" data-seat="${p}" ${tappable(p) ? '' : 'disabled'}><span>${nm(p)}</span>${t ? `<small>${t}</small>` : ''}${d ? '<em class="chip" style="font-style:normal" title="Dealer" aria-label="dealer">D</em>' : ''}</button>`;
+  }).join('');
+  return `<div class="felt${big ? ' big' : ''}"><div class="top"><div>${center}</div></div>${seats}</div>`;
+}
+
+const views = {
+  setup() {
+    return `<header class="hero"><h1>The Bid Game</h1><div class="fan" aria-hidden="true">${fan}</div></header>
+    <main class="panel"><h2>Who’s playing?</h2>
+    <form class="add" id="add"><input id="name" maxlength="18" placeholder="Player’s name" aria-label="Player’s name" autocomplete="off" autocapitalize="words" enterkeyhint="done"><button>Add</button></form>
+    <p id="msg" role="status"></p><ol id="list"></ol><button class="main" data-do="seat" id="start"></button></main>`;
+  },
+  deal() {
+    const h = hand(), first = S.hands.length === 1, left = DECK - h.cards * N(), ready = h.dealer != null;
+    return bar() + table(ready ? `<b>${h.cards}</b>${h.cards === 1 ? 'card' : 'cards'} each` : 'Tap the first dealer', h.dealer, p => h.dealer === p ? 'deals' : ready && posOf(p) === 0 ? 'bids first' : '', () => first) +
+    `<main class="panel"><h2>${ready ? `${nm(h.dealer)} deals ${pl(h.cards, 'card')} each` : 'Who deals first?'}</h2>
+    <p>${ready ? `Hand ${S.hands.length}. ${left ? `Set the other ${left} aside.` : 'That uses the whole deck.'}` : `The first hand is ${pl(h.cards, 'card')} each. After that, the deal moves clockwise.`}</p>
+    ${ready ? '<div><button class="plain" data-do="cards">Change number of cards</button></div>' : ''}
+    <div class="foot"><button class="plain" data-do="back">Back</button><button class="main" data-do="startbids" ${ready ? '' : 'disabled'}>Start bidding</button></div></main>`;
+  },
+  entry() {
+    const h = hand(), bidding = S.edit ? S.edit.what === 'bids' : S.phase === 'bid', arr = bidding ? h.bids : h.took;
+    const p = S.edit ? S.edit.seat : seatAt(S.pos), cur = arr[p];
+    const others = sum(arr) - (cur ?? 0), cap = bidding || S.edit ? h.cards : h.cards - sum(h.took.map((v, i) => i === p || i === h.filled ? 0 : v));
+    const center = bidding ? `<b>${sum(h.bids)}</b>bid for ${pl(h.cards, 'trick')}` : `<b>${h.cards - sum(h.took)}</b>of ${pl(h.cards, 'trick')} left`;
+    const tiles = Array.from({ length: h.cards + 1 }, (_, v) => `<button data-pick="${v}" class="${v === cur ? 'sel' : !bidding && v === h.bids[p] ? 'bid' : ''}" ${v > cap ? 'disabled' : ''} aria-pressed="${v === cur}">${v}</button>`).join('');
+    const info = i => h.bids[i] == null ? '' : bidding ? `bid ${h.bids[i]}` : h.took[i] == null ? `bid ${h.bids[i]}` : `took ${h.took[i]} of ${h.bids[i]}`;
+    say(`${S.players[p]}, ${bidding ? 'bid' : 'tricks taken'}`);
+    return bar() + table(center, p, info, i => !S.edit && arr[i] != null && i !== p) +
+    `<main class="panel"><div class="who"><h2 class="new">${nm(p)}</h2><p>${bidding ? 'How many tricks?' : `Bid ${h.bids[p]}. Took?`}</p></div>
+    <div class="pick${h.cards > 11 ? ' many' : ''}">${tiles}</div>
+    <div class="foot"><button class="plain" data-do="back">${S.edit ? 'Cancel' : 'Back'}</button>${S.auto || S.edit ? '' : `<button class="main" data-do="next" ${cur == null ? 'disabled' : ''}>Next</button>`}</div></main>`;
+  },
+  review() {
+    const h = hand(), t = sum(h.bids), d = t - h.cards;
+    return bar() + table(`<b>${t}</b>bid for ${pl(h.cards, 'trick')}`, null, p => `bid ${h.bids[p]}`, () => true) +
+    `<main class="panel"><h2>Bids are in. Play the hand.</h2><p>${d ? `The table is ${Math.abs(d)} ${d > 0 ? 'over' : 'under'}.` : 'Everyone could make their bid.'} Tap a player to change a bid.</p>
+    <div class="foot"><button class="plain" data-do="back">Back</button><button class="main" data-do="taketricks">Enter tricks taken</button></div></main>`;
+  },
+  result() {
+    const h = hand(), t = totals(), off = sum(h.took) - h.cards, last = h.cards <= 1;
+    return bar() + `<main class="panel"><h2>Hand ${S.hands.length} scores</h2>
+    ${off ? `<p class="warn" role="alert">Tricks add up to ${sum(h.took)}, but ${h.cards} were played. Tap a player to fix it.</p>` : '<p>Tap a player to fix tricks taken.</p>'}
+    <table><thead><tr><th>Player</th><th>Bid</th><th>Took</th><th>Hand</th><th>Total</th></tr></thead><tbody>${S.players.map((_, p) => {
+      const pt = points(h.bids[p], h.took[p]);
+      return `<tr><td class="name"><button data-seat="${p}">${nm(p)}</button></td><td>${h.bids[p]}</td><td>${h.took[p]}</td><td>${pt >= 10 && h.bids[p] === h.took[p] ? `<span class="hit">${pt}</span>` : pt}</td><td>${t[p]}</td></tr>` }).join('')}</tbody></table>
+    <div class="foot"><button class="plain" data-do="back">Back</button><button class="main" data-do="nexthand" ${off ? 'disabled' : ''}>${last ? 'See final scores' : `Next hand: ${pl(h.cards - 1, 'card')}`}</button></div></main>`;
+  },
+  final() {
+    const t = totals(), best = Math.max(...t), win = S.players.filter((_, p) => t[p] === best);
+    const list = S.players.map((_, p) => p).sort((a, b) => t[b] - t[a]);
+    return bar() + `<section class="win"><h2>${win.map(esc).join(' and ')} ${win.length > 1 ? 'tie' : 'wins'}</h2><p>${best} points over ${pl(S.hands.length, 'hand')}</p></section>
+    <main class="panel"><h2>Final scores</h2><ol class="rank">${list.map(p => `<li><i>${1 + t.filter(v => v > t[p]).length}</i><b>${nm(p)}</b><strong>${t[p]}</strong></li>`).join('')}</ol>
+    <button class="main" data-do="again">Play again, same players</button><button class="plain" data-do="newgame">Change players</button>
+    ${hand().cards > 1 ? '<button class="plain" data-do="resume">Keep playing this game</button>' : ''}</main>`;
+  }
+};
+
+function draw() {
+  const v = S.edit || ['bid', 'take'].includes(S.phase) ? 'entry' : S.phase;
+  app.innerHTML = views[v]();
+  if (v === 'setup') drawList();
+}
+
+/* ---------- players ---------- */
+const icon = d => `<svg viewBox="0 0 18 18" aria-hidden="true"><path d="${d}"/></svg>`;
+function drawList() {
+  const n = N();
+  $('#list').innerHTML = S.players.map((p, i) => `<li data-i="${i}"><button class="grip" data-grip="${i}" aria-label="Drag to move ${esc(p)}">${icon('M4 5h10M4 9h10M4 13h10')}${i + 1}</button><input value="${esc(p)}" maxlength="18" data-ren="${i}" aria-label="Name of player ${i + 1}" autocomplete="off"><button data-mv="${i},-1" aria-label="Move ${esc(p)} up" ${i ? '' : 'disabled'}>${icon('M4 11l5-5 5 5')}</button><button data-mv="${i},1" aria-label="Move ${esc(p)} down" ${i < n - 1 ? '' : 'disabled'}>${icon('M4 7l5 5 5-5')}</button><button data-rm="${i}" aria-label="Remove ${esc(p)}">${icon('M5 5l8 8M13 5l-8 8')}</button></li>`).join('');
+  $('#msg').textContent = n < 2 ? 'Add players in the order they sit, going clockwise.' : 'This is the seating order, clockwise. Drag to rearrange.';
+  const b = $('#start'); b.disabled = n < 2; b.textContent = n < 2 ? 'Add at least 2 players' : `Seat ${n} players`;
+  save();
+}
+const taken = (name, skip) => S.players.some((p, i) => i !== skip && p.toLowerCase() === name.toLowerCase());
+function addPlayer() {
+  const el = $('#name'), name = el.value.trim().replace(/\s+/g, ' ');
+  let err = '';
+  if (!name) return true;
+  if (taken(name)) err = `${name} is already playing. Add an initial to tell them apart.`;
+  else if (N() >= MAX_PLAYERS) err = `The table seats up to ${MAX_PLAYERS} players.`;
+  if (err) { $('#msg').textContent = err; return false }
+  S.players.push(name); el.value = ''; drawList(); return true;
+}
+addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'add') { addPlayer(); $('#name').focus() } });
+addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.ren) { const i = +t.dataset.ren, v = t.value.trim(); if (v && !taken(v, i)) { S.players[i] = v; save() } else { t.value = S.players[i]; if (v) $('#msg').textContent = `${v} is already playing.` } }
+  if (t.id === 'auto') { S.auto = t.checked; save(); track(t.checked ? 'auto_on' : 'auto_off'); draw() }
+  if (t.closest('#fix')) checkFix();
+});
+addEventListener('pointerdown', e => {
+  const g = e.target.closest?.('[data-grip]'); if (!g) return;
+  e.preventDefault();
+  const li = g.closest('li'), from = +g.dataset.grip, rows = [...li.parentNode.children], H = li.offsetHeight, y0 = e.clientY; let to = from;
+  li.classList.add('drag');
+  const mv = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    const dy = Math.max(-from * H, Math.min((rows.length - 1 - from) * H, ev.clientY - y0));
+    to = from + Math.round(dy / H); li.style.transform = `translateY(${dy}px)`;
+    rows.forEach((r, i) => { if (r !== li) r.style.transform = i > from && i <= to ? `translateY(${-H}px)` : i < from && i >= to ? `translateY(${H}px)` : '' });
+  };
+  const up = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    S.players.splice(to, 0, S.players.splice(from, 1)[0]); drawList();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+
+/* ---------- entering bids and tricks ---------- */
+function pick(v) {
+  const h = hand(), e = S.edit, bidding = e ? e.what === 'bids' : S.phase === 'bid', arr = bidding ? h.bids : h.took;
+  const p = e ? e.seat : seatAt(S.pos), old = arr[p], what = bidding ? 'bid' : 'tricks';
+  if (old == null) track(what + '_entered', { cards: h.cards });
+  else if (old !== v) track(what + '_changed', { cards: h.cards, from: old, to: v, via: e ? e.via : 'entry' });
+  arr[p] = v;
+  if (!bidding) { if (h.filled === p) h.filled = null; refill(h) }
+  if (S.auto || e) advance(); else { save(); draw(); document.querySelector('.who h2').classList.remove('new') }
+}
+function advance() {
+  const h = hand();
+  if (S.edit) return go(S.edit.back);
+  const arr = S.phase === 'bid' ? h.bids : h.took;
+  if (S.phase === 'take') {
+    const open = S.players.map((_, p) => p).filter(p => arr[p] == null);
+    if (open.length === 1) { h.filled = open[0]; refill(h) }       // last player takes whatever is left
+  }
+  for (let i = 0; i < N(); i++) if (arr[seatAt(i)] == null) return go(S.phase, { pos: i });
+  go(S.phase === 'bid' ? 'review' : 'result');
+}
+function back() {
+  const h = hand();
+  if (S.edit) return go(S.edit.back);
+  if (S.phase === 'deal') {
+    if (S.hands.length === 1) return go('setup', { hands: [] });
+    S.hands.pop(); return go('result');
+  }
+  if (S.phase === 'bid') { if (!S.pos) return go('deal'); track('back_after_bid'); return go('bid', { pos: S.pos - 1 }) }
+  if (S.phase === 'review') { track('back_after_bid'); return go('bid', { pos: N() - 1 }) }
+  if (S.phase === 'take') { if (!S.pos) return go('review'); track('back_after_tricks'); return go('take', { pos: S.pos - 1 }) }
+  if (S.phase === 'result') {
+    track('back_after_tricks');
+    const last = h.filled != null ? posOf(h.filled) : N() - 1;
+    if (h.filled != null) { h.took[h.filled] = null; h.filled = null; return go('take', { pos: last ? last - 1 : 1 }) }
+    go('take', { pos: last });
+  }
+}
+
+/* ---------- dialogs ---------- */
+const open = html => { dlg.innerHTML = html; if (!dlg.open) dlg.showModal() };
+const close = () => dlg.open && dlg.close();
+dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.querySelector('#fix')) close() });
+let want = 0, fixing = 0;
+function cardsDialog() {
+  const h = hand(), hit = h.bids.some(b => b > want), took = h.took.some(t => t != null);
+  open(`<h2 id="dt">Change number of cards</h2><div class="stack"><p>This hand is set to ${h.cards}. The next hand will be one fewer than what you choose.</p>
+  <div class="step"><button data-step="-1" aria-label="Fewer cards" ${want <= 1 ? 'disabled' : ''}>−</button><output>${want}</output><button data-step="1" aria-label="More cards" ${want >= maxCards() ? 'disabled' : ''}>+</button></div>
+  ${want !== h.cards && (hit || took) ? `<p class="warn">${hit ? `Bids above ${want} will be cleared.` : ''} ${took ? 'Tricks entered for this hand will be cleared.' : ''}</p>` : ''}
+  <button class="main" data-do="setcards" ${want === h.cards ? 'disabled' : ''}>${want === h.cards ? 'Choose a different number' : `Change to ${pl(want, 'card')}`}</button><button class="plain" data-do="close">Keep ${h.cards}</button></div>`);
+}
+function scoresDialog() {
+  const t = totals(), hs = finished();
+  open(`<h2 id="dt">Scores</h2><div class="stack"><div class="scroll"><table class="sheet"><thead><tr><th>Cards</th>${S.players.map((_, p) => `<th>${nm(p)}</th>`).join('')}</tr></thead>
+  <tbody>${hs.map((h, i) => `<tr><td class="name"><button data-fix="${i}" aria-label="Fix hand ${i + 1}">${h.cards}<small>Fix</small></button></td>${S.players.map((_, p) => `<td>${h.bids[p] === h.took[p] ? `<span class="hit">${points(h.bids[p], h.took[p])}</span>` : points(h.bids[p], h.took[p])}<small>bid ${h.bids[p]}</small></td>`).join('')}</tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total</td>${t.map(v => `<td>${v}</td>`).join('')}</tr></tfoot></table></div><button class="main" data-do="close">Close</button></div>`);
+}
+const opts = (max, v) => Array.from({ length: max + 1 }, (_, i) => `<option ${i === v ? 'selected' : ''}>${i}</option>`).join('');
+function fixDialog(i) {
+  fixing = i; const h = S.hands[i], m = maxCards();
+  open(`<h2 id="dt">Fix hand ${i + 1}</h2><form id="fix" class="stack"><label class="tog">Cards dealt <select id="fc">${opts(m, h.cards)}</select></label>
+  <table><thead><tr><th>Player</th><th>Bid</th><th>Took</th></tr></thead><tbody>${S.players.map((_, p) => `<tr><td>${nm(p)}</td><td><select data-b="${p}" aria-label="${nm(p)} bid">${opts(m, h.bids[p])}</select></td><td><select data-t="${p}" aria-label="${nm(p)} took">${opts(m, h.took[p])}</select></td></tr>`).join('')}</tbody></table>
+  <p id="fm" role="status"></p><button type="button" class="main" data-do="savefix" id="fs">Save changes</button><button type="button" class="plain" data-do="scores">Cancel</button></form>`);
+  checkFix();
+}
+function readFix() { const g = k => [...dlg.querySelectorAll(`[data-${k}]`)].map(e => +e.value); return { cards: +$('#fc').value, bids: g('b'), took: g('t') } }
+function checkFix() {
+  const f = readFix(), t = sum(f.took); let m = '';
+  if (!f.cards) m = 'Cards dealt must be at least 1.';
+  else if (t !== f.cards) m = `Tricks taken add up to ${t}, but ${f.cards} were played.`;
+  else if (f.bids.some(b => b > f.cards)) m = `A bid can’t be more than ${f.cards}.`;
+  $('#fm').textContent = m; $('#fm').className = m ? 'warn' : ''; $('#fs').disabled = !!m;
+}
+function menuDialog() {
+  const live = !['result', 'final'].includes(S.phase) && hand()?.dealer != null;
+  open(`<h2 id="dt">Menu</h2><div class="stack"><label class="tog"><span>Move to the next player after each tap</span><input type="checkbox" role="switch" id="auto" ${S.auto ? 'checked' : ''}></label>
+  ${live ? '<button class="plain" data-do="cards">Change number of cards</button>' : ''}
+  ${S.phase !== 'final' ? '<button class="plain" data-do="askend">End game</button>' : ''}
+  <button class="plain" data-do="stats">Entry mistakes</button><button class="main" data-do="close">Close</button>${ANALYTICS_URL ? '<p>This page sends anonymous counts of taps and corrections to improve the design. Names are never sent.</p>' : ''}</div>`);
+}
+function endDialog() {
+  const n = finished().length, mid = !['result', 'final'].includes(S.phase) && (n || S.phase !== 'deal');
+  open(`<h2 id="dt">End the game now?</h2><div class="stack"><p>${n ? `Final scores will count ${pl(n, 'finished hand')}.` : 'No hands are finished, so there are no scores to keep.'} ${mid && n ? 'The current hand won’t count.' : ''}</p><button class="main" data-do="end">End game</button><button class="plain" data-do="close">Keep playing</button></div>`);
+}
+function statsDialog() {
+  const c = k => counts[k] || 0, pc = (a, b) => b ? ` (${Math.round(a / b * 100)}%)` : '';
+  const r = [['Bids entered', c('bid_entered')], ['Bids changed', c('bid_changed') + pc(c('bid_changed'), c('bid_entered'))], ['Back pressed after a bid', c('back_after_bid') + pc(c('back_after_bid'), c('bid_entered'))], ['Tricks entered', c('tricks_entered')], ['Tricks changed', c('tricks_changed') + pc(c('tricks_changed'), c('tricks_entered'))], ['Back pressed after tricks', c('back_after_tricks')], ['Card count changed', c('cards_changed')], ['Past hands fixed', c('hand_fixed')], ['Games started', c('game_started')], ['Games finished', c('game_finished')], ['Games ended early', c('game_ended_early')]];
+  open(`<h2 id="dt">Entry mistakes</h2><div class="stack"><p>Counted on this device, across all games.</p><table><tbody>${r.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table><button class="main" data-do="close">Close</button></div>`);
+}
+
+/* ---------- actions ---------- */
+const start = () => { S.gid = Math.random().toString(36).slice(2, 10); S.hands = [newHand(null, Math.floor(DECK / N()))]; go('deal', { pos: 0 }) };
+const act = {
+  close, back, scores: scoresDialog, menu: menuDialog, askend: endDialog, stats: statsDialog, next: advance, again: start,
+  seat() { if (addPlayer() && N() > 1) start() },
+  startbids() { if (S.hands.length === 1 && !hand().bids.some(b => b != null)) track('game_started'); awake(); S.phase = 'bid'; advance() },
+  taketricks() { S.phase = 'take'; advance() },
+  nexthand() { const h = hand(); if (h.cards <= 1) { track('game_finished'); flush(); return go('final') } S.hands.push(newHand((h.dealer + 1) % N(), h.cards - 1)); flush(); go('deal', { pos: 0 }) },
+  cards() { want = hand().cards; cardsDialog() },
+  setcards() {
+    const h = hand(); track('cards_changed', { from: h.cards, to: want });
+    h.cards = want; h.bids = h.bids.map(b => b > want ? null : b); h.took = h.took.map(() => null); h.filled = null; close();
+    if (S.phase === 'deal') return go('deal'); S.edit = null; S.phase = 'bid'; advance();
+  },
+  savefix() { Object.assign(S.hands[fixing], readFix(), { filled: null }); track('hand_fixed'); save(); draw(); scoresDialog() },
+  end() {
+    close(); const n = finished().length; track('game_ended_early'); flush();
+    if (!n) return go('setup', { hands: [] });
+    if (S.phase !== 'result') S.hands.pop(); go('final');
+  },
+  resume() { go('result') },
+  newgame() { go('setup', { hands: [] }) }
+};
+let lock = 0;
+addEventListener('click', e => {
+  const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.pick != null) { if (e.timeStamp < lock) return; lock = e.timeStamp + 280; return pick(+d.pick) }   // ignore accidental double taps
+  if (d.do) return act[d.do]();
+  if (d.step) { want += +d.step; return cardsDialog() }
+  if (d.fix) return fixDialog(+d.fix);
+  if (d.rm) { S.players.splice(+d.rm, 1); return drawList() }
+  if (d.mv) { const [i, k] = d.mv.split(',').map(Number); S.players.splice(i + k, 0, S.players.splice(i, 1)[0]); drawList(); return document.querySelector(`[data-mv="${i + k},${k}"]`)?.focus() }
+  if (d.seat != null) {
+    const p = +d.seat;
+    if (S.phase === 'deal') { hand().dealer = p; hand().bids.fill(null); return go('deal') }
+    const what = ['bid', 'review'].includes(S.phase) ? 'bids' : 'took';
+    S.edit = { seat: p, what, back: S.phase, via: S.phase === 'review' || S.phase === 'result' ? 'review' : 'seat' }; draw(); scrollTo(0, 0);
+  }
+});
+S.edit = null; draw(); awake();
+}
+</script>
+</body>
+</html>
