@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>The Bid Game</title>
-<meta name="claude:search" content="The Bid Game, a scorekeeper for a trick-bidding card game played with a 52-card deck. Add players in seating order, pick the dealer on a round table, tap each bid, then enter tricks taken. Scores total automatically. Similar to scoring Oh Hell, Wizard or Spades.">
+<meta name="claude:search" content="The Bid Game, a scorekeeper for a trick-bidding card game played with a 52-card deck. Add players in seating order, pick the dealer on a round table, tap each bid, then enter tricks taken. Scores total automatically, and everyone can scan a QR code to follow along on their own phone. Similar to scoring Oh Hell, Wizard or Spades.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#a81c2b">
 <style>
@@ -85,6 +85,16 @@ td:last-child{font-weight:800;font-size:21px}
 .rank li{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid var(--line);padding:9px 0;font-size:21px}
 .rank b{flex:1;overflow-wrap:anywhere}.rank i{font-style:normal;color:var(--soft);width:1.2em}.rank strong{font-size:26px}
 .win{color:#fff;padding:30px 16px 34px;text-align:center}.win h2{font-size:46px;overflow-wrap:anywhere}.win p{font-size:20px;margin-top:8px}
+/* sharing */
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--gold);margin-right:6px}
+.qr{width:min(270px,70vw);margin:auto;display:block}
+.qr svg{display:block;width:100%;height:auto}
+.link{font-size:15px;overflow-wrap:anywhere;text-align:center;user-select:all;-webkit-user-select:all}
+.bar p{font-size:16px}.bar p.off .dot{background:none;border:2px solid #fff}
+.panel h3{margin:12px 0 0;font-size:22px;line-height:1.2}
+tr.turn td{background:var(--gold)}tr.turn td:first-child{box-shadow:-8px 0 0 var(--gold)}tr.turn td:last-child{box-shadow:8px 0 0 var(--gold)}
+.wname{font-weight:700;overflow-wrap:anywhere}
+.wait{flex:1;display:grid;place-content:center;text-align:center;gap:10px;color:#fff;padding:24px}.wait h2{font-size:34px}
 /* dialogs */
 dialog{border:0;border-radius:16px;padding:22px 18px;width:min(560px,calc(100vw - 24px));max-height:88vh;max-height:88dvh;overflow:auto;color:var(--ink);background:#fff}
 dialog::backdrop{background:#2b0509b8}
@@ -107,20 +117,25 @@ select{height:46px;border:1.5px solid var(--ink);border-radius:8px;background:#f
 <div id="app"></div>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <div id="live" class="sr" aria-live="polite"></div>
+<script src="qrcode.js"></script>
 <script>
 {
 /* ---------- settings ---------- */
 const DECK = 52, MAX_PLAYERS = 10;
 // Where anonymous usage counts are sent. Empty = kept on this device only.
 const ANALYTICS_URL = '';
+// Relay for the watch-along view. Any ntfy server works. Games are encrypted before they are sent.
+const RELAY = new URLSearchParams(location.search).get('relay')?.match(/^http:\/\/localhost:\d+$/)?.[0] || 'https://ntfy.sh';
 
 /* ---------- storage ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
 const fresh = () => ({ phase: 'setup', players: [], hands: [], pos: 0, edit: null, auto: true, gid: '' });
-let S = Object.assign(fresh(), load('bidgame', {}));
+const watching = location.hash.startsWith('#w=');                  // opened from a shared link: never touches this device's own game
+let S = Object.assign(fresh(), watching ? {} : load('bidgame', {}));
 
 /* ---------- analytics: never includes player names ---------- */
+let share = null, online = false;                               // the live link, if this phone is sharing
 let counts = load('bidgame-counts', {}), queue = load('bidgame-queue', []);
 function track(event, info = {}) {
   counts[event] = (counts[event] || 0) + 1;
@@ -137,7 +152,7 @@ async function flush() {
     if (r.ok) { queue = queue.slice(queue.indexOf(last) + 1); store('bidgame-queue', queue); }
   } catch {}
 }
-addEventListener('visibilitychange', () => { if (document.hidden) flush(); else awake() });
+addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (!watching) awake() });
 
 /* ---------- rules ---------- */
 const N = () => S.players.length;
@@ -166,12 +181,12 @@ const suits = {
   d: '<path fill="#a81c2b" d="M12 1.500 20 12l-8 10.500L4 12z"/>'
 };
 const fan = Object.values(suits).map((p, i) => `<svg viewBox="0 0 62 88" style="transform:rotate(${i * 19 - 28}deg)"><rect width="62" height="88" rx="6" fill="#fff"/><g transform="translate(5 5) scale(.75)">${p}</g><g transform="translate(18 35) scale(1.100)">${p}</g></svg>`).join('');
-const save = () => store('bidgame', S);
+const save = () => { if (watching) return; store('bidgame', S); send() };
 const go = (phase, more) => { Object.assign(S, { phase, edit: null }, more); save(); draw(); scrollTo(0, 0) };
 async function awake() { try { if (!['setup', 'final'].includes(S.phase)) await navigator.wakeLock.request('screen') } catch {} }
 
 /* ---------- views ---------- */
-const bar = () => `<header class="bar"><h1>The Bid Game</h1>${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
+const bar = () => watching ? `<header class="bar"><h1>The Bid Game</h1><p id="net" class="${online ? '' : 'off'}"><i class="dot"></i>${online ? 'Live' : 'Reconnecting'}</p></header>` : `<header class="bar"><h1>The Bid Game</h1><button data-do="share">${share ? '<i class="dot"></i>' : ''}Share</button>${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
 
 function table(center, on, info, tappable) {
   const n = N(), big = n > 7;
@@ -237,7 +252,26 @@ const views = {
   }
 };
 
+/* ---------- watch-along view ---------- */
+function watchView() {
+  if (!S.players.length || S.phase === 'setup') return bar() + `<main class="wait"><h2>${S.ended ? 'Sharing has ended' : S.seen ? 'Waiting for the next game' : 'Looking for the game'}</h2><p>${S.ended ? 'Ask the scorekeeper for a new code.' : 'Scores and bids will show up here.'}</p></main>`;
+  const h = hand(), t = totals(), ph = S.phase, done = ['result', 'final'].includes(ph), past = finished().length;
+  const up = ph === 'bid' || ph === 'take' ? seatAt(S.pos) : null, best = Math.max(...t);
+  const info = p => ph === 'deal' ? (h.dealer === p ? 'deals' : h.dealer != null && posOf(p) === 0 ? 'bids first' : '') : h.took[p] != null ? `took ${h.took[p]} of ${h.bids[p]}` : h.bids[p] != null ? `bid ${h.bids[p]}` : '';
+  const center = ph === 'deal' ? (h.dealer == null ? 'Choosing the first dealer' : `<b>${h.cards}</b>${h.cards === 1 ? 'card' : 'cards'} each`) : `<b>${sum(h.bids)}</b>bid for ${pl(h.cards, 'trick')}`;
+  const title = { deal: h.dealer == null ? 'Getting started' : `${nm(h.dealer)} deals ${pl(h.cards, 'card')} each`, bid: `${nm(up ?? 0)} is bidding`, review: 'Bids are in', take: 'Counting tricks', result: `Hand ${S.hands.length} is scored` }[ph];
+  const win = S.players.filter((_, p) => t[p] === best);
+  const top = ph === 'final' ? `<section class="win"><h2>${win.map(esc).join(' and ')} ${win.length > 1 ? 'tie' : 'wins'}</h2><p>${best} points over ${pl(S.hands.length, 'hand')}</p></section>` : table(center, up, info, () => false);
+  const rows = S.players.map((_, p) => p).sort((a, b) => ph === 'final' ? t[b] - t[a] : 0);
+  const body = rows.map(p => ph === 'final' ? `<tr><td class="wname">${nm(p)}</td><td>${t[p]}</td></tr>` :
+    `<tr class="${p === up ? 'turn' : ''}"><td class="wname">${nm(p)}</td><td>${h.bids[p] ?? '–'}</td><td>${h.took[p] == null ? '–' : done && h.took[p] === h.bids[p] ? `<span class="hit">${h.took[p]}</span>` : h.took[p]}</td><td>${t[p]}</td></tr>`).join('');
+  return bar() + top + `<main class="panel"><h2>${ph === 'final' ? 'Final scores' : title}</h2>${ph === 'final' ? '' : `<p>Hand ${S.hands.length}, ${pl(h.cards, 'card')} each</p>`}
+  <table><thead><tr><th>Player</th>${ph === 'final' ? '' : '<th>Bid</th><th>Took</th>'}<th>Total</th></tr></thead><tbody>${body}</tbody></table>
+  ${past ? `<h3>Every hand</h3>${sheet(false)}` : ''}</main>`;
+}
+
 function draw() {
+  if (watching) { const x = $('.scroll')?.scrollLeft || 0; app.innerHTML = watchView(); if (x && $('.scroll')) $('.scroll').scrollLeft = x; return }
   const v = S.edit || ['bid', 'take'].includes(S.phase) ? 'entry' : S.phase;
   app.innerHTML = views[v]();
   if (v === 'setup') drawList();
@@ -339,12 +373,10 @@ function cardsDialog() {
   ${want !== h.cards && (hit || took) ? `<p class="warn">${hit ? `Bids above ${want} will be cleared.` : ''} ${took ? 'Tricks entered for this hand will be cleared.' : ''}</p>` : ''}
   <button class="main" data-do="setcards" ${want === h.cards ? 'disabled' : ''}>${want === h.cards ? 'Choose a different number' : `Change to ${pl(want, 'card')}`}</button><button class="plain" data-do="close">Keep ${h.cards}</button></div>`);
 }
-function scoresDialog() {
-  const t = totals(), hs = finished();
-  open(`<h2 id="dt">Scores</h2><div class="stack"><div class="scroll"><table class="sheet"><thead><tr><th>Cards</th>${S.players.map((_, p) => `<th>${nm(p)}</th>`).join('')}</tr></thead>
-  <tbody>${hs.map((h, i) => `<tr><td class="name"><button data-fix="${i}" aria-label="Fix hand ${i + 1}">${h.cards}<small>Fix</small></button></td>${S.players.map((_, p) => `<td>${h.bids[p] === h.took[p] ? `<span class="hit">${points(h.bids[p], h.took[p])}</span>` : points(h.bids[p], h.took[p])}<small>bid ${h.bids[p]}</small></td>`).join('')}</tr>`).join('')}</tbody>
-  <tfoot><tr><td>Total</td>${t.map(v => `<td>${v}</td>`).join('')}</tr></tfoot></table></div><button class="main" data-do="close">Close</button></div>`);
-}
+const sheet = fixable => `<div class="scroll"><table class="sheet"><thead><tr><th>Cards</th>${S.players.map((_, p) => `<th>${nm(p)}</th>`).join('')}</tr></thead>
+  <tbody>${finished().map((h, i) => `<tr><td class="name">${fixable ? `<button data-fix="${i}" aria-label="Fix hand ${i + 1}">${h.cards}<small>Fix</small></button>` : h.cards}</td>${S.players.map((_, p) => `<td>${h.bids[p] === h.took[p] ? `<span class="hit">${points(h.bids[p], h.took[p])}</span>` : points(h.bids[p], h.took[p])}<small>bid ${h.bids[p]}</small></td>`).join('')}</tr>`).join('')}</tbody>
+  <tfoot><tr><td>Total</td>${totals().map(v => `<td>${v}</td>`).join('')}</tr></tfoot></table></div>`;
+function scoresDialog() { open(`<h2 id="dt">Scores</h2><div class="stack">${sheet(true)}<button class="main" data-do="close">Close</button></div>`) }
 const opts = (max, v) => Array.from({ length: max + 1 }, (_, i) => `<option ${i === v ? 'selected' : ''}>${i}</option>`).join('');
 function fixDialog(i) {
   fixing = i; const h = S.hands[i], m = maxCards();
@@ -378,10 +410,78 @@ function statsDialog() {
   open(`<h2 id="dt">Entry mistakes</h2><div class="stack"><p>Counted on this device, across all games.</p><table><tbody>${r.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table><button class="main" data-do="close">Close</button></div>`);
 }
 
+/* ---------- sharing: one phone keeps score, the rest watch ----------
+   The link holds a random channel name and a secret key after the #, which browsers never send to a server.
+   The relay only ever sees encrypted data. */
+const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const rnd = n => b64(crypto.getRandomValues(new Uint8Array(n)));
+const aes = k => crypto.subtle.importKey('raw', unb64(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const packed = () => JSON.stringify([1, S.phase, S.pos, S.players, S.hands.map(h => [h.dealer, h.cards, h.bids, h.took])]);
+async function post(ch, body) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), text = new TextEncoder().encode(JSON.stringify([Date.now(), body]));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(ch.key), text)), all = new Uint8Array(12 + ct.length);
+  all.set(iv); all.set(ct, 12);
+  const r = await fetch(`${RELAY}/${ch.id}?firebase=no`, { method: 'POST', body: b64(all), keepalive: true });
+  if (!r.ok) throw Error(r.status);
+}
+const GAP = 2500, LAPSE = 12 * 3600e3;                          // group quick taps together; links lapse after 12 quiet hours
+let sent = '', lastAt = 0, timer = 0, busy = false, trouble = false;
+function send(delay) {
+  if (!share || timer || busy) return;
+  timer = setTimeout(async () => {
+    timer = 0; const body = packed(), ch = share;
+    if (!ch || body === sent) return;
+    busy = true; lastAt = Date.now();
+    try { await post(ch, body); if (share === ch) { sent = body; trouble = false; share.at = Date.now(); store('bidgame-share', share) } }
+    catch { trouble = true }
+    busy = false; netNote();
+    if (share && (trouble || packed() !== sent)) send(trouble ? 15000 : 0);
+  }, delay ?? Math.max(60, lastAt + GAP - Date.now()));
+}
+const netNote = () => { const n = $('#sharenote'); if (n) { n.className = trouble ? 'warn' : ''; n.textContent = trouble ? 'Can’t reach the other phones right now. Retrying; you can keep scoring.' : 'Anyone who scans this can follow the bids and scores. They can’t change anything.' } };
+const shareLink = () => location.href.split('#')[0] + `#w=${share.id}.${share.key}`;
+function shareDialog() {
+  if (!share) { share = { id: 'bidgame-' + rnd(12), key: rnd(16), at: Date.now() }; store('bidgame-share', share); sent = ''; track('share_started'); send(0); draw() }
+  const q = qrcode(0, 'M'); q.addData(shareLink()); q.make();
+  open(`<h2 id="dt">Scan to follow along</h2><div class="stack"><div class="qr" role="img" aria-label="QR code for the watch link">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div><p id="sharenote" role="status"></p>
+  <p class="link" id="link" hidden>${esc(shareLink())}</p><button class="main" data-do="close">Close</button><button class="plain" data-do="copylink">Copy link</button><button class="plain" data-do="stopshare">Stop sharing</button></div>`);
+  netNote();
+}
+async function stopShare() {
+  const ch = share; share = null; clearTimeout(timer); timer = 0; store('bidgame-share', null); close(); draw();
+  try { await post(ch, '') } catch {}
+}
+/* the watching side */
+let newest = 0, es = null;
+async function receive(raw) {
+  try {
+    const [id, key] = location.hash.slice(3).split('.'), all = unb64(JSON.parse(raw).message);
+    const [at, body] = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, await aes(key), all.slice(12))));
+    if (!(at > newest)) return; newest = at;
+    if (!body) { S = { ...fresh(), ended: true }; return draw() }
+    const [, phase, pos, players, hands] = JSON.parse(body), num = v => v == null ? null : Math.trunc(+v) || 0;
+    const row = a => players.map((_, i) => num(a[i]));
+    S = { ...fresh(), seen: true, phase: ['setup', 'deal', 'bid', 'review', 'take', 'result', 'final'].includes(phase) ? phase : 'setup', pos: num(pos), players: players.map(String),
+      hands: hands.map(([d, c, b, t]) => ({ dealer: num(d), cards: num(c), bids: row(b), took: row(t), filled: null })) };
+    draw();
+  } catch {}
+}
+function listen() {
+  es?.close(); es = new EventSource(`${RELAY}/${encodeURIComponent(location.hash.slice(3).split('.')[0])}/sse?since=latest`);
+  const net = v => { if (online !== v) { online = v; draw() } };
+  es.onopen = () => net(true); es.onmessage = e => receive(e.data);
+  es.onerror = () => { net(false); if (es.readyState === 2) setTimeout(() => { if (es.readyState === 2) listen() }, 8000) };
+}
+
 /* ---------- actions ---------- */
 const start = () => { S.gid = Math.random().toString(36).slice(2, 10); S.hands = [newHand(null, Math.floor(DECK / N()))]; go('deal', { pos: 0 }) };
 const act = {
-  close, back, scores: scoresDialog, menu: menuDialog, askend: endDialog, stats: statsDialog, next: advance, again: start,
+  close, back, share: shareDialog, stopshare: stopShare, scores: scoresDialog, menu: menuDialog, askend: endDialog, stats: statsDialog, next: advance, again: start,
+  async copylink() {
+    const b = $('[data-do=copylink]');
+    try { await navigator.clipboard.writeText(shareLink()); b.textContent = 'Link copied' } catch { $('#link').hidden = false; b.textContent = 'Press and hold the link to copy it' }
+  },
   seat() { if (addPlayer() && N() > 1) start() },
   startbids() { if (S.hands.length === 1 && !hand().bids.some(b => b != null)) track('game_started'); awake(); S.phase = 'bid'; advance() },
   taketricks() { S.phase = 'take'; advance() },
@@ -417,7 +517,16 @@ addEventListener('click', e => {
     S.edit = { seat: p, what, back: S.phase, via: S.phase === 'review' || S.phase === 'result' ? 'review' : 'seat' }; draw(); scrollTo(0, 0);
   }
 });
-S.edit = null; draw(); awake();
+S.edit = null;
+addEventListener('hashchange', () => location.reload());
+if (watching) { listen(); addEventListener('visibilitychange', () => { if (!document.hidden) listen() }) }
+else {
+  share = load('bidgame-share', null);
+  if (share && Date.now() - share.at > LAPSE) { share = null; store('bidgame-share', null) }
+  send();
+  addEventListener('online', () => { clearTimeout(timer); timer = 0; send(0) });
+}
+draw(); if (!watching) awake();
 }
 </script>
 </body>

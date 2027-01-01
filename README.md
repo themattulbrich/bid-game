@@ -16,4 +16,12 @@ Play it: https://themattulbrich.github.io/bid-game/
 - `index.html`: the whole game. There is no build step.
 - `playfair.woff2`: Playfair Display, under the SIL Open Font License (`playfair-LICENSE.txt`).
 
-Games and entry-mistake counts are stored only in your browser. `ANALYTICS_URL` in `index.html` is empty, so nothing is sent anywhere.
+- `qrcode.js`: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT License.
+
+## Watching along
+
+Tap Share during a game to show a QR code. Other phones that scan it get a live, read-only view. Updates travel through [ntfy.sh](https://ntfy.sh), encrypted with a key that exists only in the link. A link stops working after 12 quiet hours or when you tap Stop sharing. To use your own ntfy server, change `RELAY` in `index.html`.
+
+## What is stored
+
+Games and entry-mistake counts are stored only in your browser, apart from the encrypted updates above. `ANALYTICS_URL` in `index.html` is empty, so nothing is sent anywhere.
