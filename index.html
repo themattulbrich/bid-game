@@ -125,7 +125,7 @@ const DECK = 52, MAX_PLAYERS = 10;
 // Where anonymous usage counts are sent. Empty = kept on this device only.
 const ANALYTICS_URL = '';
 // Relay for the watch-along view. Any ntfy server works. Games are encrypted before they are sent.
-const RELAY = new URLSearchParams(location.search).get('relay')?.match(/^http:\/\/localhost:\d+$/)?.[0] || 'https://ntfy.sh';
+const RELAY = new URLSearchParams(location.search).get('relay')?.match(/^http:\/\/localhost:\d+$/)?.[0] || '';                     // empty = sharing is off
 
 /* ---------- storage ---------- */
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
@@ -186,7 +186,7 @@ const go = (phase, more) => { Object.assign(S, { phase, edit: null }, more); sav
 async function awake() { try { if (!['setup', 'final'].includes(S.phase)) await navigator.wakeLock.request('screen') } catch {} }
 
 /* ---------- views ---------- */
-const bar = () => watching ? `<header class="bar"><h1>The Bid Game</h1><p id="net" class="${online ? '' : 'off'}"><i class="dot"></i>${online ? 'Live' : 'Reconnecting'}</p></header>` : `<header class="bar"><h1>The Bid Game</h1><button data-do="share">${share ? '<i class="dot"></i>' : ''}Share</button>${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
+const bar = () => watching ? `<header class="bar"><h1>The Bid Game</h1><p id="net" class="${online ? '' : 'off'}"><i class="dot"></i>${online ? 'Live' : 'Reconnecting'}</p></header>` : `<header class="bar"><h1>The Bid Game</h1>${RELAY ? `<button data-do="share">${share ? '<i class="dot"></i>' : ''}Share</button>` : ''}${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
 
 function table(center, on, info, tappable) {
   const n = N(), big = n > 7;
@@ -428,7 +428,7 @@ async function post(ch, body) {
 const GAP = 2500, LAPSE = 12 * 3600e3;                          // group quick taps together; links lapse after 12 quiet hours
 let sent = '', lastAt = 0, timer = 0, busy = false, trouble = false;
 function send(delay) {
-  if (!share || timer || busy) return;
+  if (!RELAY || !share || timer || busy) return;
   timer = setTimeout(async () => {
     timer = 0; const body = packed(), ch = share;
     if (!ch || body === sent) return;
@@ -519,7 +519,8 @@ addEventListener('click', e => {
 });
 S.edit = null;
 addEventListener('hashchange', () => location.reload());
-if (watching) { listen(); addEventListener('visibilitychange', () => { if (!document.hidden) listen() }) }
+if (watching && !RELAY) S.ended = true;
+else if (watching) { listen(); addEventListener('visibilitychange', () => { if (!document.hidden) listen() }) }
 else {
   share = load('bidgame-share', null);
   if (share && Date.now() - share.at > LAPSE) { share = null; store('bidgame-share', null) }
