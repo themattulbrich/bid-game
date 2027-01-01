@@ -186,7 +186,7 @@ const go = (phase, more) => { Object.assign(S, { phase, edit: null }, more); sav
 async function awake() { try { if (!['setup', 'final'].includes(S.phase)) await navigator.wakeLock.request('screen') } catch {} }
 
 /* ---------- views ---------- */
-const bar = () => watching ? `<header class="bar"><h1>The Bid Game</h1><p id="net" class="${online ? '' : 'off'}"><i class="dot"></i>${online ? 'Live' : 'Reconnecting'}</p></header>` : `<header class="bar"><h1>The Bid Game</h1>${RELAY ? `<button data-do="share">${share ? '<i class="dot"></i>' : ''}Share</button>` : ''}${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
+const bar = () => watching ? `<header class="bar"><h1>The Bid Game</h1><p id="net" class="${online ? '' : 'off'}"><i class="dot"></i>${online ? 'Live' : 'Reconnecting'}</p>${S.ended ? '' : '<button data-do="share">Share</button>'}</header>` : `<header class="bar"><h1>The Bid Game</h1>${RELAY ? `<button data-do="share">${share ? '<i class="dot"></i>' : ''}Share</button>` : ''}${finished().length ? '<button data-do="scores">Scores</button>' : ''}<button data-do="menu">Menu</button></header>`;
 
 function table(center, on, info, tappable) {
   const n = N(), big = n > 7;
@@ -440,12 +440,12 @@ function send(delay) {
   }, delay ?? Math.max(60, lastAt + GAP - Date.now()));
 }
 const netNote = () => { const n = $('#sharenote'); if (n) { n.className = trouble ? 'warn' : ''; n.textContent = trouble ? `Can’t reach the other phones right now. Retrying; you can keep scoring. (${trouble})` : 'Anyone who scans this can follow the bids and scores. They can’t change anything.' } };
-const shareLink = () => location.href.split('#')[0] + `#w=${share.id}.${share.key}`;
+const shareLink = () => watching ? location.href : location.href.split('#')[0] + `#w=${share.id}.${share.key}`;
 function shareDialog() {
-  if (!share) { share = { id: 'bidgame-' + rnd(12), key: rnd(16), at: Date.now() }; store('bidgame-share', share); sent = ''; track('share_started'); send(0); draw() }
+  if (!watching && !share) { share = { id: 'bidgame-' + rnd(12), key: rnd(16), at: Date.now() }; store('bidgame-share', share); sent = ''; track('share_started'); send(0); draw() }
   const q = qrcode(0, 'M'); q.addData(shareLink()); q.make();
   open(`<h2 id="dt">Scan to follow along</h2><div class="stack"><div class="qr" role="img" aria-label="QR code for the watch link">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div><p id="sharenote" role="status"></p>
-  <p class="link" id="link" hidden>${esc(shareLink())}</p><button class="main" data-do="close">Close</button><button class="plain" data-do="copylink">Copy link</button><button class="plain" data-do="stopshare">Stop sharing</button></div>`);
+  <p class="link" id="link" hidden>${esc(shareLink())}</p><button class="main" data-do="close">Close</button><button class="plain" data-do="copylink">Copy link</button>${watching ? '' : '<button class="plain" data-do="stopshare">Stop sharing</button>'}</div>`);
   netNote();
 }
 async function stopShare() {
